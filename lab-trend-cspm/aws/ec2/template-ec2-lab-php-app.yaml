@@ -1,0 +1,117 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: >-
+  Cria uma EC2 Ubuntu para o lab Trend CSPM, com IP publico, SG existente,
+  key pair existente e volume raiz gp3 de 30 GiB.
+
+Parameters:
+  InstanceName:
+    Type: String
+    Default: ec2-lab-php-app
+    Description: Nome da instancia (tag Name)
+
+  AmiId:
+    Type: AWS::EC2::Image::Id
+    Default: ami-0ec10929233384c7f
+    Description: AMI Ubuntu x86_64 informada pelo usuario
+
+  InstanceType:
+    Type: String
+    Default: t3.micro
+    AllowedValues:
+      - t3.micro
+      - t3.small
+      - t3.medium
+    Description: Tipo da instancia
+
+  KeyPairName:
+    Type: AWS::EC2::KeyPair::KeyName
+    Default: ec2_key_access
+    Description: Key Pair existente para acesso SSH
+
+  VpcId:
+    Type: AWS::EC2::VPC::Id
+    Default: vpc-0daf87ba7c45310e1
+    Description: VPC onde a instancia sera criada
+
+  SubnetId:
+    Type: AWS::EC2::Subnet::Id
+    Default: subnet-06881d7e6be764611
+    Description: Subnet publica onde a instancia sera criada
+
+  SecurityGroupId:
+    Type: AWS::EC2::SecurityGroup::Id
+    Default: sg-0d2faa1f7bffb994f
+    Description: Security Group existente lab-trend-cspm-sg
+
+  RootVolumeSize:
+    Type: Number
+    Default: 30
+    MinValue: 8
+    Description: Tamanho do volume raiz em GiB
+
+  RootVolumeType:
+    Type: String
+    Default: gp3
+    AllowedValues:
+      - gp3
+      - gp2
+      - io1
+      - io2
+      - st1
+      - sc1
+      - standard
+    Description: Tipo do volume raiz EBS
+
+  RootDeviceName:
+    Type: String
+    Default: /dev/sda1
+    Description: >-
+      Device name do volume raiz. Se a AMI falhar com /dev/sda1,
+      tente /dev/xvda.
+
+Resources:
+  Ec2LabPhpApp:
+    Type: AWS::EC2::Instance
+    Properties:
+      ImageId: !Ref AmiId
+      InstanceType: !Ref InstanceType
+      KeyName: !Ref KeyPairName
+      BlockDeviceMappings:
+        - DeviceName: !Ref RootDeviceName
+          Ebs:
+            VolumeSize: !Ref RootVolumeSize
+            VolumeType: !Ref RootVolumeType
+            DeleteOnTermination: true
+      Tags:
+        - Key: Name
+          Value: !Ref InstanceName
+        - Key: Project
+          Value: lab-trend-cspm
+        - Key: ManagedBy
+          Value: cloudformation
+      NetworkInterfaces:
+        - AssociatePublicIpAddress: true
+          DeviceIndex: '0'
+          GroupSet:
+            - !Ref SecurityGroupId
+          SubnetId: !Ref SubnetId
+      MetadataOptions:
+        HttpEndpoint: enabled
+        HttpTokens: required
+
+Outputs:
+  InstanceId:
+    Description: ID da instancia EC2 criada
+    Value: !Ref Ec2LabPhpApp
+
+  PrivateIp:
+    Description: IP privado da instancia
+    Value: !GetAtt Ec2LabPhpApp.PrivateIp
+
+  PublicIp:
+    Description: IP publico da instancia
+    Value: !GetAtt Ec2LabPhpApp.PublicIp
+
+  PublicDnsName:
+    Description: DNS publico da instancia
+    Value: !GetAtt Ec2LabPhpApp.PublicDnsName

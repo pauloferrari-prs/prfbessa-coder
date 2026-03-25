@@ -1,0 +1,228 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: >-
+  Lab Trend CSPM - VPC basica com 2 subnets publicas e 2 subnets privadas,
+  em 2 AZs, sem NAT Gateway, com DNS hostnames e DNS resolution habilitados.
+  Mantem as subnets atuais na AZ1 e adiciona novas subnets na AZ2 para suportar RDS.
+
+Parameters:
+  VpcName:
+    Type: String
+    Default: lab-trend-cspm
+    Description: VPC para LAB Trend CSPM
+
+  VpcCidr:
+    Type: String
+    Default: 10.10.0.0/25
+    Description: CIDR IPv4 primario da VPC
+    AllowedPattern: ^(?:\d{1,3}\.){3}\d{1,3}\/(?:1[6-9]|2[0-7])$
+    ConstraintDescription: Informe um CIDR IPv4 valido entre /16 e /27.
+
+  SecondaryVpcCidr:
+    Type: String
+    Default: 10.10.1.0/24
+    Description: CIDR IPv4 secundario da VPC para novas subnets na segunda AZ
+    AllowedPattern: ^(?:\d{1,3}\.){3}\d{1,3}\/(?:1[6-9]|2[0-8])$
+    ConstraintDescription: Informe um CIDR IPv4 valido entre /16 e /28.
+
+Resources:
+  VPC:
+    Type: AWS::EC2::VPC
+    Properties:
+      CidrBlock: !Ref VpcCidr
+      EnableDnsSupport: true
+      EnableDnsHostnames: true
+      Tags:
+        - Key: Name
+          Value: !Ref VpcName
+
+  VPCSecondaryCidrBlock:
+    Type: AWS::EC2::VPCCidrBlock
+    Properties:
+      VpcId: !Ref VPC
+      CidrBlock: !Ref SecondaryVpcCidr
+
+  InternetGateway:
+    Type: AWS::EC2::InternetGateway
+    Properties:
+      Tags:
+        - Key: Name
+          Value: !Sub '${VpcName}-igw'
+
+  AttachInternetGateway:
+    Type: AWS::EC2::VPCGatewayAttachment
+    Properties:
+      VpcId: !Ref VPC
+      InternetGatewayId: !Ref InternetGateway
+
+  # Subnets originais - mantidas para evitar replacement dos recursos ja criados
+  PublicSubnet:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref VPC
+      AvailabilityZone: !Select [0, !GetAZs '']
+      CidrBlock: !Select [0, !Cidr [!Ref VpcCidr, 2, 6]]
+      MapPublicIpOnLaunch: true
+      Tags:
+        - Key: Name
+          Value: !Sub '${VpcName}-public-a'
+        - Key: Tier
+          Value: public
+
+  PrivateSubnet:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref VPC
+      AvailabilityZone: !Select [0, !GetAZs '']
+      CidrBlock: !Select [1, !Cidr [!Ref VpcCidr, 2, 6]]
+      MapPublicIpOnLaunch: false
+      Tags:
+        - Key: Name
+          Value: !Sub '${VpcName}-private-a'
+        - Key: Tier
+          Value: private
+
+  # Novas subnets na segunda AZ para suportar RDS e expansao futura do lab
+  PublicSubnetAz2:
+    Type: AWS::EC2::Subnet
+    DependsOn: VPCSecondaryCidrBlock
+    Properties:
+      VpcId: !Ref VPC
+      AvailabilityZone: !Select [1, !GetAZs '']
+      CidrBlock: !Select [0, !Cidr [!Ref SecondaryVpcCidr, 2, 7]]
+      MapPublicIpOnLaunch: true
+      Tags:
+        - Key: Name
+          Value: !Sub '${VpcName}-public-b'
+        - Key: Tier
+          Value: public
+
+  PrivateSubnetAz2:
+    Type: AWS::EC2::Subnet
+    DependsOn: VPCSecondaryCidrBlock
+    Properties:
+      VpcId: !Ref VPC
+      AvailabilityZone: !Select [1, !GetAZs '']
+      CidrBlock: !Select [1, !Cidr [!Ref SecondaryVpcCidr, 2, 7]]
+      MapPublicIpOnLaunch: false
+      Tags:
+        - Key: Name
+          Value: !Sub '${VpcName}-private-b'
+        - Key: Tier
+          Value: private
+
+  PublicRouteTable:
+    Type: AWS::EC2::RouteTable
+    Properties:
+      VpcId: !Ref VPC
+      Tags:
+        - Key: Name
+          Value: !Sub '${VpcName}-rt-public'
+
+  DefaultPublicRoute:
+    Type: AWS::EC2::Route
+    DependsOn: AttachInternetGateway
+    Properties:
+      RouteTableId: !Ref PublicRouteTable
+      DestinationCidrBlock: 0.0.0.0/0
+      GatewayId: !Ref InternetGateway
+
+  PublicSubnetRouteTableAssociation:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      RouteTableId: !Ref PublicRouteTable
+      SubnetId: !Ref PublicSubnet
+
+  PublicSubnetAz2RouteTableAssociation:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      RouteTableId: !Ref PublicRouteTable
+      SubnetId: !Ref PublicSubnetAz2
+
+  PrivateRouteTable:
+    Type: AWS::EC2::RouteTable
+    Properties:
+      VpcId: !Ref VPC
+      Tags:
+        - Key: Name
+          Value: !Sub '${VpcName}-rt-private'
+
+  PrivateSubnetRouteTableAssociation:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      RouteTableId: !Ref PrivateRouteTable
+      SubnetId: !Ref PrivateSubnet
+
+  PrivateSubnetAz2RouteTableAssociation:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      RouteTableId: !Ref PrivateRouteTable
+      SubnetId: !Ref PrivateSubnetAz2
+
+Outputs:
+  VpcId:
+    Description: ID da VPC para LAB Trend CSPM
+    Value: !Ref VPC
+
+  VpcCidrOutput:
+    Description: CIDR primario da VPC para LAB Trend CSPM
+    Value: !Ref VpcCidr
+
+  SecondaryVpcCidrOutput:
+    Description: CIDR secundario da VPC para LAB Trend CSPM
+    Value: !Ref SecondaryVpcCidr
+
+  AvailabilityZoneA:
+    Description: Primeira AZ utilizada no lab
+    Value: !Select [0, !GetAZs '']
+
+  AvailabilityZoneB:
+    Description: Segunda AZ utilizada no lab
+    Value: !Select [1, !GetAZs '']
+
+  PublicSubnetId:
+    Description: ID da subnet publica A para LAB Trend CSPM
+    Value: !Ref PublicSubnet
+
+  PublicSubnetCidr:
+    Description: CIDR da subnet publica A para LAB Trend CSPM
+    Value: !Select [0, !Cidr [!Ref VpcCidr, 2, 6]]
+
+  PrivateSubnetId:
+    Description: ID da subnet privada A para LAB Trend CSPM
+    Value: !Ref PrivateSubnet
+
+  PrivateSubnetCidr:
+    Description: CIDR da subnet privada A para LAB Trend CSPM
+    Value: !Select [1, !Cidr [!Ref VpcCidr, 2, 6]]
+
+  PublicSubnetAz2Id:
+    Description: ID da subnet publica B para LAB Trend CSPM
+    Value: !Ref PublicSubnetAz2
+
+  PublicSubnetAz2Cidr:
+    Description: CIDR da subnet publica B para LAB Trend CSPM
+    Value: !Select [0, !Cidr [!Ref SecondaryVpcCidr, 2, 7]]
+
+  PrivateSubnetAz2Id:
+    Description: ID da subnet privada B para LAB Trend CSPM
+    Value: !Ref PrivateSubnetAz2
+
+  PrivateSubnetAz2Cidr:
+    Description: CIDR da subnet privada B para LAB Trend CSPM
+    Value: !Select [1, !Cidr [!Ref SecondaryVpcCidr, 2, 7]]
+
+  PrivateSubnetIdsForRds:
+    Description: Subnets privadas para DB Subnet Group do RDS
+    Value: !Join [',', [!Ref PrivateSubnet, !Ref PrivateSubnetAz2]]
+
+  InternetGatewayId:
+    Description: ID do Internet Gateway para LAB Trend CSPM
+    Value: !Ref InternetGateway
+
+  PublicRouteTableId:
+    Description: Route Table publica para LAB Trend CSPM
+    Value: !Ref PublicRouteTable
+
+  PrivateRouteTableId:
+    Description: Route Table privada para LAB Trend CSPM
+    Value: !Ref PrivateRouteTable

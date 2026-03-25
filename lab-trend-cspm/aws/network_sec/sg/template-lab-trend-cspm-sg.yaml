@@ -1,0 +1,76 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: Security Group compartilhado para o LAB Trend CSPM
+
+Parameters:
+  VpcId:
+    Type: AWS::EC2::VPC::Id
+    Description: ID da VPC onde o Security Group sera criado
+
+  GroupName:
+    Type: String
+    Default: lab-trend-cspm-sg
+    Description: Nome Security Group
+    AllowedPattern: '^(?!sg-)[A-Za-z0-9 ._\-:/()#,@\[\]+=;{}!$*]+$'
+
+  AdminCidr:
+    Type: String
+    Description: CIDR do seu IP publico para SSH e acesso ao banco
+    AllowedPattern: '^([0-9]{1,3}\.){3}[0-9]{1,3}/([0-9]|[1-2][0-9]|3[0-2])$'
+
+Resources:
+  LabSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupName: !Ref GroupName
+      GroupDescription: Security Group compartilhado do LAB Trend CSPM para EC2, EKS e RDS
+      VpcId: !Ref VpcId
+      SecurityGroupIngress:
+        - Description: HTTP publico
+          IpProtocol: tcp
+          FromPort: 80
+          ToPort: 80
+          CidrIp: 0.0.0.0/0
+        - Description: HTTPS publico
+          IpProtocol: tcp
+          FromPort: 443
+          ToPort: 443
+          CidrIp: 0.0.0.0/0
+        - Description: SSH apenas do IP do ISP
+          IpProtocol: tcp
+          FromPort: 22
+          ToPort: 22
+          CidrIp: !Ref AdminCidr
+        - Description: MySQL/Aurora MySQL apenas do IP do ISP
+          IpProtocol: tcp
+          FromPort: 3306
+          ToPort: 3306
+          CidrIp: !Ref AdminCidr
+        - Description: PostgreSQL/Aurora PostgreSQL apenas do IP do ISP
+          IpProtocol: tcp
+          FromPort: 5432
+          ToPort: 5432
+          CidrIp: !Ref AdminCidr
+      SecurityGroupEgress:
+        - Description: Saida total para internet e APIs AWS
+          IpProtocol: -1
+          CidrIp: 0.0.0.0/0
+      Tags:
+        - Key: Project
+          Value: lab-trend-cspm
+
+  LabSecurityGroupSelfIngress:
+    Type: AWS::EC2::SecurityGroupIngress
+    Properties:
+      GroupId: !Ref LabSecurityGroup
+      IpProtocol: -1
+      SourceSecurityGroupId: !Ref LabSecurityGroup
+      Description: Permite trafego interno entre recursos que usam o mesmo SG
+
+Outputs:
+  SecurityGroupId:
+    Description: ID do Security Group criado
+    Value: !Ref LabSecurityGroup
+
+  SecurityGroupName:
+    Description: Nome real do Security Group
+    Value: !Ref GroupName

@@ -1,0 +1,135 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: >-
+  LAB Trend CSPM - Amazon RDS MySQL 8.4.7 (Zona de Disponibilidade unica, privada, db.t3.micro).
+  Este modelo cria um grupo de sub-redes de banco de dados e uma instancia de banco de dados usando sub-redes existentes
+  em pelo menos duas Zonas de Disponibilidade diferentes, o que e exigido pelo Amazon RDS.
+
+Parameters:
+  DbInstanceIdentifier:
+    Type: String
+    Default: db-lab-php-app-ec2
+    AllowedPattern: '^[a-zA-Z][a-zA-Z0-9-]{0,62}$'
+    Description: DB instance identifier
+
+  EngineVersion:
+    Type: String
+    Default: '8.4.7'
+    Description: MySQL engine version.
+
+  MasterUsername:
+    Type: String
+    Default: admin
+    AllowedPattern: '^[a-zA-Z][a-zA-Z0-9_]{0,15}$'
+    Description: Master username
+
+  MasterUserPassword:
+    Type: String
+    NoEcho: true
+    Default: OnE06gWzbVGm9V4IAXeu
+    MinLength: 8
+    MaxLength: 41
+    Description: >-
+      Master password
+
+  DbInstanceClass:
+    Type: String
+    Default: db.t3.micro
+    AllowedValues:
+      - db.t3.micro
+
+  AllocatedStorage:
+    Type: Number
+    Default: 20
+    MinValue: 20
+    MaxValue: 65536
+    Description: Storage alocado em GiB.
+
+  StorageType:
+    Type: String
+    Default: gp3
+    AllowedValues:
+      - gp3
+
+  SecurityGroupId:
+    Type: AWS::EC2::SecurityGroup::Id
+    Default: sg-0d2faa1f7bffb994f
+    Description: SG existente a ser associado à instância do banco de dados.
+
+  DBSubnetIdAz1:
+    Type: AWS::EC2::Subnet::Id
+    Description: ID subnet publica na AZ1 para adicionar no DB Subnet Group
+
+  DBSubnetIdAz2:
+    Type: AWS::EC2::Subnet::Id
+    Description: ID subnet publica na AZ1 para adicionar no DB Subnet Group
+
+Resources:
+  DbSubnetGroup:
+    Type: AWS::RDS::DBSubnetGroup
+    Properties:
+      DBSubnetGroupDescription: DB subnet group para o RDS instance do LAB Trend CSPM 
+      DBSubnetGroupName: !Sub '${DbInstanceIdentifier}-subnet-group'
+      SubnetIds:
+        - !Ref DBSubnetIdAz1
+        - !Ref DBSubnetIdAz2
+      Tags:
+        - Key: Name
+          Value: !Sub '${DbInstanceIdentifier}-subnet-group'
+        - Key: Project
+          Value: lab-trend-cspm
+
+  RdsInstance:
+    Type: AWS::RDS::DBInstance
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties:
+      DBInstanceIdentifier: !Ref DbInstanceIdentifier
+      Engine: mysql
+      EngineVersion: !Ref EngineVersion
+      EngineLifecycleSupport: open-source-rds-extended-support-disabled
+      LicenseModel: general-public-license
+      DBInstanceClass: !Ref DbInstanceClass
+      AllocatedStorage: !Ref AllocatedStorage
+      StorageType: !Ref StorageType
+      MasterUsername: !Ref MasterUsername
+      MasterUserPassword: !Ref MasterUserPassword
+      MasterUserAuthenticationType: password
+      ManageMasterUserPassword: false
+      PubliclyAccessible: true
+      MultiAZ: false
+      DBSubnetGroupName: !Ref DbSubnetGroup
+      VPCSecurityGroups:
+        - !Ref SecurityGroupId
+      Port: 3306
+      BackupRetentionPeriod: 0
+      DeleteAutomatedBackups: true
+      DeletionProtection: false
+      EnablePerformanceInsights: false
+      DatabaseInsightsMode: standard
+      MonitoringInterval: 0
+      CopyTagsToSnapshot: false
+      AutoMinorVersionUpgrade: true
+      Tags:
+        - Key: Name
+          Value: !Ref DbInstanceIdentifier
+        - Key: Project
+          Value: lab-trend-cspm
+        - Key: Environment
+          Value: lab
+
+Outputs:
+  DbInstanceIdentifier:
+    Description: RDS DB instance identifier
+    Value: !Ref RdsInstance
+
+  DbEndpointAddress:
+    Description: RDS endpoint address
+    Value: !GetAtt RdsInstance.Endpoint.Address
+
+  DbEndpointPort:
+    Description: RDS endpoint port
+    Value: !GetAtt RdsInstance.Endpoint.Port
+
+  DbSubnetGroupName:
+    Description: Nome do DB subnet group 
+    Value: !Ref DbSubnetGroup
