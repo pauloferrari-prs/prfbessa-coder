@@ -129,6 +129,72 @@ sudo systemctl enable containerd.service
 
 Agora vamos subir a aplicação PHP no Docker e expor a mesma nessa URL: labec2php.skynalytix.com.br
 
+1. Clonar o repo: git clone `https://github.com/pauloferrari-prs/prfbessa-coder.git`
+2. Abrir página do deploy aplicação PHP (Docker): `cd /home/ubuntu/prfbessa-coder/lab-trend-cspm/aws/ec2/labec2php`
+3. Criar arquivo **/.env** : `nano .env`
 
+```text
+DB_HOST=db-lab-php-app-ec2.c8r6eyuucvi8.us-east-1.rds.amazonaws.com
+DB_PORT=3306
+DB_DATABASE=agenda_db
+DB_USERNAME=admin
+DB_PASSWORD=SUA_SENHA
+```
 
+4. Criar rede Docker: Essa rede permitirá a comunicação entre os containers `docker network create agenda-net`
+5. Build da imagem PHP: `docker build -t agenda-php-fpm:1.0 -f php/Dockerfile .`
+6. Build da imagem Nginx: `docker build -t agenda-nginx:1.0 -f nginx/Dockerfile .` 
+7. Iniciando o Banco (Rodar uma vez só):
+- a.: sudo apt install -y mysql-client
+- b.Criar o DB no banco 
+
+```bash
+mysql -h db-lab-php-app-ec2.c8r6eyuucvi8.us-east-1.rds.amazonaws.com \
+  -P 3306 \
+  -u admin \
+  -p \
+  -e "CREATE DATABASE IF NOT EXISTS agenda_db CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;"
+```
+- c.Rodar o script DB init no banco:
+
+```bash
+mysql -h db-lab-php-app-ec2.c8r6eyuucvi8.us-east-1.rds.amazonaws.com \
+  -P 3306 \
+  -u admin \
+  -p \
+  agenda_db < schema.sql
+```
+
+- d. Validar se criou a tabela:
+
+```bash
+mysql -h db-lab-php-app-ec2.c8r6eyuucvi8.us-east-1.rds.amazonaws.com \
+  -P 3306 \
+  -u admin \
+  -p \
+  -e "USE agenda_db; SHOW TABLES;"
+```
+
+8. Run do PHP apontando para o RDS:
+
+```bash
+docker run -d \
+  --name agenda-php \
+  --network agenda-net \
+  --env-file .env \
+  agenda-php-fpm:1.0
+```
+
+9. Subir o Nginx publicando na porta 80:
+```bash
+docker run -d \
+  --name agenda-nginx \
+  --network agenda-net \
+  -p 80:80 \
+  agenda-nginx:1.0
+```
+
+10. Teste local na EC2: `curl http://localhost`
+11. Dando certo já da para publicar na sua CDN (A minha é Cloudflare): Meu exemplo é `labec2php.skynalytix.com.br -> 54.196.102.230 (IP PUBLICO EC2)`
+12. Acessar pela URL: (https://labec2php.skynalytix.com.br)
 

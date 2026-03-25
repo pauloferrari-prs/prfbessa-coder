@@ -21,3 +21,22 @@
 - Explorar Dashboards
 - Explorar Relatórios
 - Explorar Alertas
+
+
+### STOP AMBIENTE:
+
+- EC2:
+
+```bash
+aws ec2 stop-instances \
+  --instance-ids i-0299c8559f71aa443 \
+  --region us-east-1
+```
+
+- RDS:
+
+```bash
+aws rds stop-db-instance \
+  --db-instance-identifier db-lab-php-app-ec2 \
+  --region us-east-1
+```
